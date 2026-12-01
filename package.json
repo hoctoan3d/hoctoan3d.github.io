@@ -1,0 +1,15 @@
+{
+  "name": "hoc-toan-3d",
+  "version": "2.2.0",
+  "type": "module",
+  "private": true,
+  "description": "Học Toán 3D – Toán THCS lớp 6–9 theo 4 mục tiêu",
+  "scripts": {
+    "build": "node build.mjs 2.2.0",
+    "kiem-tra": "node tests/kiem-tra-sinh-de.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  }
+}
