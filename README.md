@@ -1,14 +1,24 @@
-# Học Toán 3D – Toán THCS lớp 6–9
+# Học Toán 3D – Toán THCS lớp 6–9 (`v2.2.0`)
 
-Trang web: https://hoctoan3d.github.io
+Truy cập trực tiếp trên Internet: **https://hoctoan3d.github.io/**
 
-Ứng dụng học Toán lớp 6, 7, 8, 9 theo mục lục SGK *Kết nối tri thức với cuộc sống* (bộ sách dùng thống nhất toàn quốc từ năm học 2026–2027):
+Ứng dụng web học và luyện thi Toán THCS (lớp 6–9 theo bộ sách *Kết nối tri thức với cuộc sống*), hỗ trợ **4 mục tiêu**:
 
-- 39 chuyên đề, 151 bài; mỗi bài có lý thuyết tóm tắt, ví dụ, bài tập tự chấm.
-- 10 mô hình 3D (hộp chữ nhật, lập phương, lăng trụ, hình chóp, trụ, nón, cầu, khối (a + b)³): xoay, trải hình, tạo lập bằng cách quay, xếp khối.
-- 18 mô hình 2D tương tác cho đại số, hình phẳng, thống kê, xác suất.
+1. **Lấy lại gốc Toán THCS**: Kiểm tra chẩn đoán lỗ hổng, học chi tiết từng bài trong **151 bài SGK (39 chuyên đề)** kèm kiến thức cần nhớ, ví dụ từng bước, **lỗi học sinh hay mắc** và bài tập nhỏ luyện ngay.
+2. **Đề kiểm tra & Kho 14 đề thi thật / thi thử / Chuyên & HSG**:
+   - Đề thi chính thức vào lớp 10: **Hà Nội 2026**, **TP.HCM 2026**, **TP.HCM 2025**, **Đà Nẵng 2026**.
+   - Đề tham khảo Hà Nội 2025 (Đề 1 & Đề 4) + Đề kiểm tra HK1/HK2 Toán 6, 7, 8 chuẩn KNTT.
+   - Đề thi Chuyên & HSG: **Chuyên KHTN (Vòng 1) 2025 & 2026**, **Phổ thông Năng Khiếu ĐHQG TP.HCM 2025**, **HSG Toán 9 Hà Nội 2024**, **HSG Toán 8 Nghệ An 2026**.
+   - Đầy đủ gợi ý từng bước, lời giải chi tiết và phần câu hỏi trắc nghiệm / điền đáp số chấm tự động.
+3. **Ôn thi vào lớp 10**: 7 chuyên đề trọng tâm lớp 9, đề thi thử 90 phút và nâng dần **3 cấp độ (Dễ → Vận dụng → Nâng cao)**.
+4. **Phòng 3D & Đồ thị**: Mô hình hình học 3D tương tác (xoay, khai triển, đo kích thước) và công cụ vẽ đồ thị kiểu Desmos mini.
 
-Lý thuyết tóm tắt và bài tập do ứng dụng tự biên soạn; nguyên văn SGK xem miễn phí tại taphuan.nxbgd.vn.
-Toàn bộ ứng dụng nằm trong một file `index.html`, chạy được cả khi không có mạng (lưu trang về máy).
+## Đồng bộ Cloud Supabase & Lưu trữ Offline
+- Dữ liệu hồ sơ học sinh, sao đạt được, cấp độ đã mở khóa, danh sách bài đã học và nhật ký lịch sử thi được đồng bộ **hai chiều** lên PostgreSQL (Supabase) thông qua REST API an toàn (RLS + public `anon` key).
+- Chạy **offline hoàn toàn** bằng `localStorage` và kho đề đóng gói sẵn khi không có Internet.
 
-Thực hiện: Máy Tính Hoàng Hải.
+## Phát triển cục bộ
+```bash
+npm run kiem-tra
+npm run build
+```
