@@ -1,7 +1,7 @@
-// Đóng gói thành MỘT file HTML chạy offline
+// Đóng gói thành dist/app.bundle.js (nạp nhanh 1 request) và MỘT file HTML chạy offline
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
-const ver = process.argv[2] || '2.0.0';
+const ver = process.argv[2] || '2.2.1';
 const r = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', legalComments: 'none' });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = readFileSync('src/styles.css', 'utf8');
@@ -14,5 +14,6 @@ const html = `<!DOCTYPE html>
 <!-- Bản quyền thư viện three.js: MIT License, (c) 2010-2024 three.js authors -->
 <script>${js}</script></body></html>`;
 mkdirSync('dist', { recursive: true });
+writeFileSync('dist/app.bundle.js', r.outputFiles[0].text);
 writeFileSync(`dist/hoc-toan-3d-v${ver}.html`, html);
-console.log('OK', `dist/hoc-toan-3d-v${ver}.html`, (html.length / 1024).toFixed(0) + ' KB');
+console.log('OK', 'dist/app.bundle.js', (r.outputFiles[0].text.length / 1024).toFixed(0) + ' KB', '|', `dist/hoc-toan-3d-v${ver}.html`, (html.length / 1024).toFixed(0) + ' KB');

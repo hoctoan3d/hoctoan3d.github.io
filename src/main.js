@@ -12,7 +12,8 @@ import { REAL_EXAMS, REAL_EXAM_CATS, REAL_CAT_LABEL, getRealExamById, buildRealE
 import { getCloudStatus, onCloudStatus, pingCloud, fetchCloudExams } from './db.js';
 import { store, fm, esc, numOk } from './util.js';
 
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
+const CLOUD_EXAMS_TTL_MS = 12 * 3600 * 1000;
 const app = document.getElementById('app');
 let live = null;
 let examCatalog = REAL_EXAMS.slice();
@@ -187,7 +188,8 @@ function pageTopic(id, tab) {
   const i = ALL.indexOf(c), prev = ALL[i - 1], next = ALL[i + 1];
   const tabs = [['kt', '📖 Kiến thức từng bài'], ['mh', '🧊 Mô hình trực quan'], ['lt', '✍️ Luyện tập 3 cấp độ']];
   const lv = getTopicLevel(c.id);
-  return `${header('')}<main><div class="crumb"><a href="#home">Trang chủ</a> › <a href="#lop-${c.g}">Lớp ${c.g}</a> › Chương ${c.n}</div>
+  return `${header('')}<main><div class="crumb"><a href="#home">Trang chủ</a> › <a href="#lop-${u?.g || c.g}">Lớp ${c.g}</a> › Chương ${c.n}</div>`
+    .replace('u?.g || ', '') + `
     <div class="thead" style="--c:${MACH[c.m][1]}"><div><span class="tag" style="--c:${MACH[c.m][1]}">${MACH[c.m][0]}</span>${lv ? `<span class="tag" style="--c:#2bb673">Đã qua Cấp ${lv}/3</span>` : ''}<h1>Chương ${c.n}. ${c.t}</h1><div class="muted">Toán ${c.g} · SGK Kết nối tri thức · Bài ${c.b[0]}–${c.b[1]}</div></div><div class="st big">${starStr(stars(c.id))}</div></div>
     <div class="tabs">${tabs.map(([k, t]) => `<a href="#cd-${id}-${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>
     <section id="pane"></section>
@@ -476,7 +478,7 @@ function mountExamCenter() {
       </div>
       <div class="card">
         <h3>Thiết lập đề kiểm tra</h3>
-        <div class="tabs-g" id="exGrades">${[6, 7, 8, 9].map((x) => `<button class="${x === g ? 'on' : ''}" data-g="${x}">Lớp ${x}</button>`).join('')}</div>
+        <div class="tabs-g" id="egGrade">${[6, 7, 8, 9].map((x) => `<button class="${x === g ? 'on' : ''}" data-g="${x}">Lớp ${x}</button>`).join('')}</div>
         <div class="chips" id="exScope">
           <button class="chip on" data-s="all">Cả năm học</button>
           <button class="chip" data-s="hk1">Học kỳ I</button>
@@ -975,21 +977,25 @@ onCloudStatus((cs) => {
   b.textContent = cs.status === 'ok' ? '☁️ Cloud' : cs.status === 'syncing' ? '🔄 Sync' : cs.status === 'offline' ? '📴 Offline' : '☁️ …';
 });
 
-// Khởi động kiểm tra Cloud & cập nhật kho đề không chặn giao diện
+// Khởi động kiểm tra Cloud & cập nhật kho đề (cache localStorage 12 giờ) không chặn giao diện
 (async () => {
   const cached = store.rawGet('cloud_exams', null);
+  const cachedTs = Number(store.rawGet('cloud_exams_ts', 0) || 0);
   if (Array.isArray(cached) && cached.length) {
     const byIdEx = new Map(REAL_EXAMS.map((e) => [e.id, e]));
     cached.forEach((e) => byIdEx.set(e.id, e));
     examCatalog = [...byIdEx.values()];
   }
   await pingCloud();
-  const cloudExams = await fetchCloudExams();
-  if (Array.isArray(cloudExams) && cloudExams.length) {
-    store.rawSet('cloud_exams', cloudExams);
-    const byIdEx = new Map(REAL_EXAMS.map((e) => [e.id, e]));
-    cloudExams.forEach((e) => byIdEx.set(e.id, e));
-    examCatalog = [...byIdEx.values()];
+  if (!Array.isArray(cached) || !cached.length || Date.now() - cachedTs > CLOUD_EXAMS_TTL_MS) {
+    const cloudExams = await fetchCloudExams();
+    if (Array.isArray(cloudExams) && cloudExams.length) {
+      store.rawSet('cloud_exams', cloudExams);
+      store.rawSet('cloud_exams_ts', Date.now());
+      const byIdEx = new Map(REAL_EXAMS.map((e) => [e.id, e]));
+      cloudExams.forEach((e) => byIdEx.set(e.id, e));
+      examCatalog = [...byIdEx.values()];
+    }
   }
   const u = currentUser();
   if (u && !u.isGuest) {
