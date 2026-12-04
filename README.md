@@ -13,6 +13,11 @@ Truy cập trực tiếp trên Internet: **https://hoctoan3d.github.io/**
 3. **Ôn thi vào lớp 10**: 7 chuyên đề trọng tâm lớp 9, đề thi thử 90 phút và nâng dần **3 cấp độ (Dễ → Vận dụng → Nâng cao)**.
 4. **Phòng 3D & Đồ thị**: Mô hình hình học 3D tương tác (xoay, khai triển, đo kích thước) và công cụ vẽ đồ thị kiểu Desmos mini.
 
+## Mới ở v2.4.0 (04/12/2026)
+- **13 đề luyện theo cấu trúc đề thi các năm** (đội giáo viên tự soạn, có lời giải, chấm tự động; kèm link thông tin đề gốc): vào 10 Hà Nội (2), Hải Phòng (2, trắc nghiệm 12–4–6), TP.HCM (2), Nghệ An, Hà Tĩnh; cuối kì I Toán 6, 7, 8, 9 theo CV 7991; HSG Toán 9.
+- **Sổ tay kiến thức** (`#so-tay-6` … `#so-tay-9`): toàn bộ kiến thức cần nhớ và lỗi hay gặp của 151 bài, in được.
+- **Góc giáo viên:** tải trọn bộ giáo án Toán một chương hoặc cả năm (Word); bảng lộ trình kho giáo án các môn THCS.
+
 ## Mới ở v2.3.0 (04/12/2026)
 - **Ôn tập thông minh** (`#on-tap`): câu làm sai tự vào hộp ôn, quay lại sau 1 → 3 → 7 → 14 → 30 ngày với số liệu mới; **Luyện trộn** câu của nhiều chương đã học.
 - **Gợi ý 3 bậc** khi luyện tập (đề cho gì → nhắc kiến thức → gợi bước đầu), không đưa lời giải trước khi trả lời; sau khi sai học sinh tự ghi nhận "Vì sao sai?".

@@ -5,6 +5,7 @@ import { LEVELS, getGeneratorsByLevel } from './levels.js';
 import { DETECTIVE } from './detective.js';
 import { MODELS } from './three3d.js';
 import { store, fm, esc } from './util.js';
+import { MON_THCS, GIAO_AN } from './giao-an/index.js';
 
 const SITE = 'https://hoctoan3d.github.io/';
 const NL = {
@@ -135,6 +136,9 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
         <label>Số tiết <select id="tTiet"><option>1</option><option>2</option><option>3</option></select></label>
         <label style="display:block;margin:8px 0"><input type="checkbox" id="tNls"> Thêm 1 địa chỉ tích hợp năng lực số (TT 02/2025)</label>
         <button class="btn" id="mkK">Tạo khung giáo án</button></div>
+      <div class="card" style="margin:0"><h3>📚 Trọn bộ giáo án Toán</h3>
+        <p class="muted" style="margin:0 0 8px">Tải một file Word gồm giáo án của <b>tất cả các bài</b> trong chương đang chọn, hoặc cả lớp (mỗi bài một trang mới).</p>
+        <button class="btn" id="mkCh">Tải giáo án cả chương</button> <button class="btn ghost" id="mkGr">Tải cả lớp</button></div>
       <div class="card" style="margin:0"><h3>🖨️ Phiếu bài tập kèm đáp án</h3>
         <label>Cấp độ <select id="tLv">${LEVELS.map((x) => `<option value="${x.lv}">${x.name}</option>`).join('')}</select></label>
         <label>Số câu <select id="tN"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
@@ -143,6 +147,11 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
     </div>
   </div>
   <div id="tOut"></div>
+  <div class="card no-print"><h3>🗂️ Kho giáo án các môn THCS</h3>
+    <p class="muted" style="margin-top:0">Đội giáo viên đang soạn giáo án các môn theo khung Phụ lục IV CV 5512, mỗi đợt một nhóm môn; giáo án được tổ chuyên môn soát trước khi đưa lên.</p>
+    <table class="tb wide"><tr><th>Môn</th><th>Trạng thái</th><th>Ghi chú</th><th>Đã có</th></tr>${MON_THCS.map((m) => `<tr><td><b>${m.ten}</b></td><td><span class="tag" style="--c:${({ 'san-sang': '#2bb673', 'dot-2': '#4f8cff', 'dot-3': '#9b6cff', 'dot-4': '#d97706' })[m.trangThai] || '#8a94a6'}">${({ 'san-sang': 'Sẵn sàng' })[m.trangThai] || 'Đợt ' + m.trangThai.slice(4)}</span></td><td>${m.ghiChu}</td><td>${m.key === 'toan' ? '151 bài' : GIAO_AN.filter((x) => x.mon === m.key).length + ' bài'}</td></tr>`).join('')}</table>
+    ${GIAO_AN.length ? `<div id="gaList">${GIAO_AN.map((x, i) => `<button class="chip" data-ga="${i}">${esc(x.ten)} (${x.lop})</button>`).join(' ')}</div>` : ''}
+  </div>
   </main>${footerHtml}`;
   const $ = (id) => document.getElementById(id);
   const saveInfo = () => { o.truong = $('tTruong').value.trim(); o.to = $('tTo').value.trim(); o.gv = $('tGv').value.trim(); store.rawSet('teacher_info', o); return o; };
@@ -162,6 +171,18 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
     const L = getLessonData(c, idx);
     show(buildKHBD(c, idx, info), `KHBD-Toan${c.g}-Bai${L.num}.doc`, 'k');
   };
+  const bulk = (cs, fname, title) => {
+    const info = { ...saveInfo(), tiet: $('tTiet').value, nls: $('tNls').checked };
+    const pages = [];
+    cs.forEach((c) => c.l.forEach((_, i) => pages.push(buildKHBD(c, i, info))));
+    const brk = '<br clear="all" style="page-break-before:always">';
+    const html = `<h2 style="text-align:center">${title}</h2><p style="text-align:center">${pages.length} bài · khung Phụ lục IV CV 5512 · Học Toán 3D</p>${brk}${pages.join(brk)}`;
+    downloadDoc(html, fname);
+    out.innerHTML = `<div class="card no-print"><b>Đã tạo file ${esc(fname)}</b> gồm giáo án ${pages.length} bài. Nếu trình duyệt chưa tải, bấm lại nút.</div>`;
+  };
+  $('mkCh').onclick = () => { const c = byId(cid); bulk([c], `Giao-an-Toan${c.g}-Chuong${c.n}.doc`, `GIÁO ÁN TOÁN ${c.g} – CHƯƠNG ${c.n}. ${esc(c.t).toUpperCase()}`); };
+  $('mkGr').onclick = () => { const G = GRADES.find((x) => x.g === g); bulk(G.list, `Giao-an-Toan${g}-ca-nam.doc`, `GIÁO ÁN TOÁN ${g} – CẢ NĂM`); };
+  document.querySelectorAll('#gaList [data-ga]').forEach((b) => (b.onclick = () => { const x = GIAO_AN[+b.dataset.ga]; show(x.html, `KHBD-${x.mon}-${x.lop}-${x.bai}.doc`, 'k'); }));
   $('mkS').onclick = () => {
     const c = byId(cid), lv = +$('tLv').value;
     show(buildSheet(c, lv, +$('tN').value, saveInfo()), `Phieu-bai-tap-Toan${c.g}-Chuong${c.n}-Cap${lv}.doc`, 's');

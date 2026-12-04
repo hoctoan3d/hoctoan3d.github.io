@@ -13,13 +13,17 @@ import { getCloudStatus, onCloudStatus, pingCloud, fetchCloudExams } from './db.
 import { store, fm, esc, numOk } from './util.js';
 import { recordMiss, recordHit, dueRefs, deckList, resolveRef, refTopic, ERR_TYPES, recordErrType, getErrStats, firstStep, mixedRefs, BOX_DAYS } from './smart.js';
 import { DETECTIVE } from './detective.js';
+import { MOCK_EXAMS } from './mock-exams.js';
 import { mountTeacherPage } from './teacher.js';
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const CLOUD_EXAMS_TTL_MS = 12 * 3600 * 1000;
 const app = document.getElementById('app');
 let live = null;
-let examCatalog = REAL_EXAMS.slice();
+const BASE_EXAMS = [...REAL_EXAMS, ...MOCK_EXAMS];
+let examCatalog = BASE_EXAMS.slice();
+const EXAM_CATS = [...REAL_EXAM_CATS, { key: 'cau-truc', label: 'Đề luyện theo cấu trúc', color: '#d97706' }];
+const CAT_LABEL = { ...REAL_CAT_LABEL, 'cau-truc': ['🧩 Đề luyện theo cấu trúc', '#d97706'] };
 const free = () => { if (live) { live.dispose(); live = null; } };
 const stars = (id) => store.get('best:' + id, 0);
 const starStr = (n, max = 3) => '★'.repeat(n) + '☆'.repeat(max - n);
@@ -216,7 +220,7 @@ function pageGrade(g) {
     return `<a class="ccard" href="#cd-${c.id}" style="--c:${MACH[c.m][1]}"><div class="cn">Chương ${c.n}</div><b>${c.t}</b><div class="muted">Bài ${c.b[0]}–${c.b[1]} · ${MACH[c.m][0]}</div><div class="ics"><span>${c.viz.some((v) => v[0] === '3d') ? '🧊 3D' : '✏️ Tương tác'}${lv ? ` · Cấp ${lv}/3` : ''}</span><span class="st">${starStr(stars(c.id))}</span></div></a>`;
   }).join('');
   return `${header('')}<main><div class="crumb"><a href="#home">Trang chủ</a> › Lớp ${G.g}</div><h1 style="color:${LOP_COLOR[G.g]}">Toán lớp ${G.g}</h1>
-    <div class="tabs-g">${GRADES.map((x) => `<a href="#lop-${x.g}" class="${x.g === G.g ? 'on' : ''}">Lớp ${x.g}</a>`).join('')}</div><p>${legend}</p><div class="grid-cd">${list}</div></main>${footer()}`;
+    <div class="tabs-g">${GRADES.map((x) => `<a href="#lop-${x.g}" class="${x.g === G.g ? 'on' : ''}">Lớp ${x.g}</a>`).join('')}</div><p>${legend} <a class="chip" href="#so-tay-${G.g}">📒 Sổ tay kiến thức lớp ${G.g}</a></p><div class="grid-cd">${list}</div></main>${footer()}`;
 }
 
 function pageTopic(id, tab) {
@@ -698,7 +702,7 @@ function mountHsgPage() {
 
 // ---------- Kho đề thi thật, thi thử & Chuyên/HSG ----------
 function mountRealExamsPage(initCat = 'all') {
-  let activeCat = REAL_EXAM_CATS.some((x) => x.key === initCat) ? initCat : 'all';
+  let activeCat = EXAM_CATS.some((x) => x.key === initCat) ? initCat : 'all';
   let activeGrade = 0;
   let search = '';
 
@@ -707,16 +711,17 @@ function mountRealExamsPage(initCat = 'all') {
     'thi-that': examCatalog.filter((e) => e.cat === 'thi-that').length,
     'thi-thu': examCatalog.filter((e) => e.cat === 'thi-thu').length,
     'chuyen-hsg': examCatalog.filter((e) => e.cat === 'chuyen-hsg').length,
+    'cau-truc': examCatalog.filter((e) => e.cat === 'cau-truc').length,
   };
 
   app.innerHTML = `${header('kd')}<main>
     <div class="crumb"><a href="#home">Trang chủ</a> › Kho đề thi thật & Chuyên/HSG</div>
     <h1>🏛️ Kho đề thi thật, thi thử, học kỳ & Chuyên/HSG</h1>
-    <p class="muted">Tuyển tập đề thi chính thức của các Sở GD&ĐT, đề tham khảo, đề kiểm tra học kỳ THCS (lớp 6–9) và đề thi Chuyên KHTN, PTNK, HSG cấp tỉnh/thành phố kèm gợi ý chiến thuật, lời giải chi tiết và phần trắc nghiệm/điền số chấm điểm tự động.</p>
+    <p class="muted"><b>Mới:</b> ${counts['cau-truc']} đề luyện theo đúng cấu trúc đề thi các năm (vào 10 Hà Nội, Hải Phòng, TP.HCM, Nghệ An, Hà Tĩnh; cuối kì I lớp 6–9 theo CV 7991; HSG lớp 9) do đội giáo viên tự soạn, có lời giải và chấm tự động. Tuyển tập đề thi chính thức của các Sở GD&ĐT, đề tham khảo, đề kiểm tra học kỳ THCS (lớp 6–9) và đề thi Chuyên KHTN, PTNK, HSG cấp tỉnh/thành phố kèm gợi ý chiến thuật, lời giải chi tiết và phần trắc nghiệm/điền số chấm điểm tự động.</p>
     <div class="card">
       <div class="re-toolbar">
         <div class="chips" id="reCats">
-          ${REAL_EXAM_CATS.map((c) => {
+          ${EXAM_CATS.map((c) => {
             const name = c.key === 'all' ? `Tất cả (${counts.all})` : `${c.label.replace(/\s*\(\d+\)$/, '')} (${counts[c.key] || 0})`;
             return `<button class="chip${c.key === activeCat ? ' on' : ''}" data-cat="${c.key}">${name}</button>`;
           }).join('')}
@@ -748,7 +753,7 @@ function mountRealExamsPage(initCat = 'all') {
       return;
     }
     grid.innerHTML = list.map((e) => {
-      const [catText, catColor] = REAL_CAT_LABEL[e.cat] || ['📝 Đề thi', '#4f8cff'];
+      const [catText, catColor] = CAT_LABEL[e.cat] || ['📝 Đề thi', '#4f8cff'];
       const done = isRealExamDone(e.id);
       return `<article class="card re-card" style="--c:${catColor}">
         <div class="re-top">
@@ -758,7 +763,7 @@ function mountRealExamsPage(initCat = 'all') {
         </div>
         <h3 style="margin:6px 0 4px">${esc(e.title)}</h3>
         <div class="muted" style="font-size:13px">${esc(e.source)}</div>
-        <div class="re-meta">⏱ ${e.minutes} phút · Thang ${e.score_scale} điểm · ${e.parts?.length || 0} phần tự luận · <b>${e.quiz?.length || 0} câu chấm tự động</b></div>
+        <div class="re-meta">⏱ ${e.minutes} phút · Thang ${e.score_scale} điểm · ${e.parts?.length || 0} phần · <b>${e.quiz?.length || 0} câu chấm tự động</b></div>
         <div class="re-tags">${(e.tags || []).map((t) => `<span class="re-tag">${esc(t)}</span>`).join('')}</div>
         <div class="re-acts">
           <a class="btn" href="#kho-de-${esc(e.id)}">📖 Xem đề & Lời giải</a>
@@ -790,15 +795,15 @@ function mountRealExamsPage(initCat = 'all') {
 }
 
 function mountRealExamDetail(exam, autoStartQuiz = false) {
-  const [catText, catColor] = REAL_CAT_LABEL[exam.cat] || ['📝 Đề thi', '#4f8cff'];
+  const [catText, catColor] = CAT_LABEL[exam.cat] || ['📝 Đề thi', '#4f8cff'];
   const startInteractiveQuiz = (host) => {
     const launch = () => {
       free();
       live = mountExam(host, {
         title: `Kiểm tra nhanh: ${exam.title}`,
-        subtitle: `${exam.source} · Phần trắc nghiệm & điền đáp số rút trích từ đề thật`,
+        subtitle: exam.model ? `${exam.fullQuiz ? 'Làm toàn bộ đề, chấm tự động theo thang 10' : 'Các ý tính toán của đề, chấm tự động'} · ${exam.source}` : `${exam.source} · Phần trắc nghiệm & điền đáp số rút trích từ đề thật`,
         questions: buildRealExamQuiz(exam),
-        minutes: Math.max(15, Math.min(45, (exam.quiz?.length || 5) * 4)),
+        minutes: exam.fullQuiz ? exam.minutes : Math.max(15, Math.min(45, (exam.quiz?.length || 5) * 4)),
         onRestart: launch,
         backHash: `#kho-de-${exam.id}`,
         backLabel: 'Quay lại toàn văn đề thi',
@@ -823,14 +828,15 @@ function mountRealExamDetail(exam, autoStartQuiz = false) {
       </div>
     </div>
     <div id="reHost">
+      ${exam.model ? `<div class="card mock-note"><b>📌 Đề luyện do đội giáo viên Học Toán 3D tự soạn</b>, không phải đề chính thức. Đề bám đúng cấu trúc, thời gian và mức độ của: <i>${esc(exam.model)}</i>.${exam.orig_id && examCatalog.some((x) => x.id === exam.orig_id) ? ` Xem đề thật cùng dạng trong kho: <a href="#kho-de-${esc(exam.orig_id)}">${esc(examCatalog.find((x) => x.id === exam.orig_id).title)}</a>.` : ''}</div>` : ''}
       <div class="card banner-cta" style="border-left-color:${catColor}">
         <div>
           <h3>✍️ Làm phần Trắc nghiệm & Điền đáp số tự động (${exam.quiz?.length || 0} câu)</h3>
-          <p class="muted" style="margin:0">Các câu hỏi được trích trực tiếp từ các ý tính toán trong đề thi trên, chấm điểm tự động và lưu vào lịch sử học.</p>
+          <p class="muted" style="margin:0">${exam.fullQuiz ? `Làm cả đề như thi thật (${exam.minutes} phút), chấm tự động, lưu vào lịch sử học.` : 'Các câu hỏi được trích từ các ý tính toán trong đề thi trên, chấm điểm tự động và lưu vào lịch sử học.'}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${exam.quiz?.length ? `<button class="btn alt" id="startRealQuiz">Làm ngay (${exam.quiz.length} câu)</button>` : ''}
-          ${exam.source_url ? `<a class="btn ghost" href="${esc(exam.source_url)}" target="_blank" rel="noopener noreferrer">🔗 Nguồn đề gốc</a>` : ''}
+          ${exam.source_url ? `<a class="btn ghost" href="${esc(exam.source_url)}" target="_blank" rel="noopener noreferrer">🔗 ${exam.model ? 'Thông tin đề gốc' : 'Nguồn đề gốc'}</a>` : ''}
         </div>
       </div>
       ${(exam.parts || []).map((p, idx) => `
@@ -879,7 +885,7 @@ function todayCard() {
   return `<div class="card banner-cta today-card">
     <div><h3 style="margin:0 0 4px">📅 Hôm nay ${due ? `cần ôn <b>${due}</b> câu` : 'chưa có câu nào đến hạn ôn'}</h3>
     <p class="muted" style="margin:0">${due ? 'Câu em từng làm sai sẽ quay lại sau 1, 3, 7, 14, 30 ngày với số liệu mới. Ôn đúng lúc sắp quên giúp nhớ lâu hơn học dồn.' : 'Làm sai câu nào, câu đó tự vào hộp ôn. Trong lúc chờ, thử Luyện trộn hoặc làm Thám tử lỗi sai.'}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#on-tap">${due ? 'Ôn ngay' : 'Luyện trộn'}</a><a class="btn alt" href="#tham-tu">🕵️ Thám tử lỗi sai</a></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#on-tap">${due ? 'Ôn ngay' : 'Luyện trộn'}</a><a class="btn alt" href="#tham-tu">🕵️ Thám tử lỗi sai</a><a class="btn ghost" href="#so-tay">📒 Sổ tay kiến thức</a><a class="btn ghost" href="#kho-de-cat-cau-truc">🧩 Đề luyện các năm</a></div></div>`;
 }
 
 function mountReviewPage() {
@@ -988,6 +994,22 @@ function mountDetectivePage(g0) {
     });
   };
   draw();
+}
+
+// ---------- Sổ tay kiến thức (in được) ----------
+function mountHandbook(g0) {
+  const g = g0 || currentUser()?.grade || 8;
+  const G = GRADES.find((x) => x.g === g) || GRADES[0];
+  app.innerHTML = `${header('')}<main>
+    <div class="crumb no-print"><a href="#home">Trang chủ</a> › Sổ tay kiến thức</div>
+    <h1>📒 Sổ tay kiến thức Toán ${G.g}</h1>
+    <div class="tabs-g no-print">${GRADES.map((x) => `<a href="#so-tay-${x.g}" class="${x.g === G.g ? 'on' : ''}">Lớp ${x.g}</a>`).join('')}</div>
+    <p class="no-print muted">Toàn bộ kiến thức cần nhớ của ${G.list.length} chương, ${G.list.reduce((a, c) => a + c.l.length, 0)} bài theo SGK Kết nối tri thức, kèm lỗi hay gặp. <button class="btn ghost" id="hbPrint">🖨️ In sổ tay</button></p>
+    ${G.list.map((c) => `<section class="card hb-ch"><h2 style="color:${MACH[c.m][1]}">Chương ${c.n}. ${c.t}</h2>
+      ${c.l.map((t, i) => { const L = getLessonData(c, i); return `<div class="hb-l"><h3>Bài ${L.num}. ${t}</h3><ul class="th">${L.th.map((x) => `<li>${x}</li>`).join('')}</ul><p class="hb-err">${L.err}</p></div>`; }).join('')}
+      <p class="no-print"><a class="chip" href="#cd-${c.id}-lt">✍️ Luyện chương này</a> <a class="chip" href="#cd-${c.id}-mh">🧊 Mô hình</a></p></section>`).join('')}
+  </main>${footer()}`;
+  document.getElementById('hbPrint').onclick = () => window.print();
 }
 
 function page3D(id) {
@@ -1121,6 +1143,7 @@ function route() {
   else if ((m = h.match(/^3d(?:-(.+))?$/))) { const id = m[1]; app.innerHTML = page3D(id && MODELS[id] ? id : ''); if (id && MODELS[id]) live = mount3D(document.getElementById('stage'), id); }
   else if (h === 'tien-do') mountProgressPage();
   else if (h === 'on-tap') mountReviewPage();
+  else if ((m = h.match(/^so-tay(?:-(\d))?$/))) mountHandbook(m[1] ? +m[1] : 0);
   else if ((m = h.match(/^tham-tu(?:-(\d))?$/))) mountDetectivePage(m[1] ? +m[1] : 0);
   else if (h === 'giao-vien') mountTeacherPage(app, header('gv'), footer());
   else {
@@ -1144,7 +1167,7 @@ onCloudStatus((cs) => {
   const cached = store.rawGet('cloud_exams', null);
   const cachedTs = Number(store.rawGet('cloud_exams_ts', 0) || 0);
   if (Array.isArray(cached) && cached.length) {
-    const byIdEx = new Map(REAL_EXAMS.map((e) => [e.id, e]));
+    const byIdEx = new Map(BASE_EXAMS.map((e) => [e.id, e]));
     cached.forEach((e) => byIdEx.set(e.id, e));
     examCatalog = [...byIdEx.values()];
   }
@@ -1154,7 +1177,7 @@ onCloudStatus((cs) => {
     if (Array.isArray(cloudExams) && cloudExams.length) {
       store.rawSet('cloud_exams', cloudExams);
       store.rawSet('cloud_exams_ts', Date.now());
-      const byIdEx = new Map(REAL_EXAMS.map((e) => [e.id, e]));
+      const byIdEx = new Map(BASE_EXAMS.map((e) => [e.id, e]));
       cloudExams.forEach((e) => byIdEx.set(e.id, e));
       examCatalog = [...byIdEx.values()];
     }
