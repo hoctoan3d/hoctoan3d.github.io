@@ -1,7 +1,7 @@
 // Đóng gói thành dist/app.bundle.js (nạp nhanh 1 request) và MỘT file HTML chạy offline
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
-const ver = process.argv[2] || '2.2.1';
+const ver = process.argv[2] || '2.3.0';
 const r = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', legalComments: 'none' });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = readFileSync('src/styles.css', 'utf8');

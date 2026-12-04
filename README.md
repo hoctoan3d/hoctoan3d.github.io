@@ -13,6 +13,13 @@ Truy cập trực tiếp trên Internet: **https://hoctoan3d.github.io/**
 3. **Ôn thi vào lớp 10**: 7 chuyên đề trọng tâm lớp 9, đề thi thử 90 phút và nâng dần **3 cấp độ (Dễ → Vận dụng → Nâng cao)**.
 4. **Phòng 3D & Đồ thị**: Mô hình hình học 3D tương tác (xoay, khai triển, đo kích thước) và công cụ vẽ đồ thị kiểu Desmos mini.
 
+## Mới ở v2.3.0 (04/12/2026)
+- **Ôn tập thông minh** (`#on-tap`): câu làm sai tự vào hộp ôn, quay lại sau 1 → 3 → 7 → 14 → 30 ngày với số liệu mới; **Luyện trộn** câu của nhiều chương đã học.
+- **Gợi ý 3 bậc** khi luyện tập (đề cho gì → nhắc kiến thức → gợi bước đầu), không đưa lời giải trước khi trả lời; sau khi sai học sinh tự ghi nhận "Vì sao sai?".
+- **Thám tử lỗi sai** (`#tham-tu`): 28 lời giải mẫu lớp 6–9, tìm bước sai, chọn lí do, xem cách sửa.
+- **Góc giáo viên** (`#giao-vien`): tạo khung kế hoạch bài dạy theo Phụ lục IV CV 5512 từ một bài, phiếu bài tập kèm đáp án; tải Word hoặc in.
+- Sửa lỗi trang chuyên đề (`#cd-...`) không mở được ở v2.2.1.
+
 ## Đồng bộ Cloud Supabase & Lưu trữ Offline
 - Dữ liệu hồ sơ học sinh, sao đạt được, cấp độ đã mở khóa, danh sách bài đã học và nhật ký lịch sử thi được đồng bộ **hai chiều** lên PostgreSQL (Supabase) thông qua REST API an toàn (RLS + public `anon` key).
 - Chạy **offline hoàn toàn** bằng `localStorage` và kho đề đóng gói sẵn khi không có Internet.

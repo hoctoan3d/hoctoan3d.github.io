@@ -11,8 +11,11 @@ import { currentUser, logoutUser, renderAuthScreen, logStudy, getStudyLogs, isLe
 import { REAL_EXAMS, REAL_EXAM_CATS, REAL_CAT_LABEL, getRealExamById, buildRealExamQuiz } from './real-exams.js';
 import { getCloudStatus, onCloudStatus, pingCloud, fetchCloudExams } from './db.js';
 import { store, fm, esc, numOk } from './util.js';
+import { recordMiss, recordHit, dueRefs, deckList, resolveRef, refTopic, ERR_TYPES, recordErrType, getErrStats, firstStep, mixedRefs, BOX_DAYS } from './smart.js';
+import { DETECTIVE } from './detective.js';
+import { mountTeacherPage } from './teacher.js';
 
-const VERSION = '2.2.1';
+const VERSION = '2.3.0';
 const CLOUD_EXAMS_TTL_MS = 12 * 3600 * 1000;
 const app = document.getElementById('app');
 let live = null;
@@ -45,7 +48,9 @@ function header(active) {
     ['#thi-10', 'Thi vào 10', 't10'],
     ['#hsg', 'Thi HSG', 'hsg'],
     ['#3d', 'Phòng 3D & Đồ thị', '3d'],
+    ['#on-tap', 'Ôn tập', 'ot'],
     ['#tien-do', 'Tiến độ & Lịch sử', 'td'],
+    ['#giao-vien', 'Giáo viên', 'gv'],
   ];
   const userBtn = u
     ? `<a class="user-pill" href="#tai-khoan" title="Đổi học sinh hoặc đăng xuất">👤 ${esc(u.name)} · L${u.grade}</a>`
@@ -53,7 +58,7 @@ function header(active) {
   return `<header class="top"><a class="brand" href="#home"><svg viewBox="0 0 64 64" width="32" height="32" aria-hidden="true"><path d="M32 6 56 19v26L32 58 8 45V19z" fill="#4f8cff"/><path d="M32 6 56 19 32 32 8 19z" fill="#8fb6ff"/><path d="M32 32v26L8 45V19z" fill="#2f6be0"/><text x="32" y="44" text-anchor="middle" font-size="20" font-weight="800" fill="#fff" font-family="Segoe UI,Arial">3D</text></svg><span>Học Toán 3D</span></a>
   <nav>${nav.map(([h, t, k]) => `<a href="${h}" class="${active === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div class="top-right"><span class="cloud-pill ${cs.status}" id="cloudBadge" title="${esc(cs.msg)}">${cloudLabel}</span>${userBtn}</div></header>`;
 }
-const footer = () => `<footer>Học Toán 3D v${VERSION} · Bám mục lục SGK Toán 6–9 bộ <i>Kết nối tri thức với cuộc sống</i> · 151 bài học chi tiết, 3 cấp độ luyện tập, Kho 14 đề thi thật/chuyên/HSG & đồng bộ Cloud Supabase.</footer>`;
+const footer = () => `<footer>Học Toán 3D v${VERSION} · Bám mục lục SGK Toán 6–9 bộ <i>Kết nối tri thức với cuộc sống</i> · 151 bài học chi tiết, 3 cấp độ luyện tập, Kho 14 đề thi thật/chuyên/HSG, Ôn tập ngắt quãng, Thám tử lỗi sai, Góc giáo viên & đồng bộ Cloud Supabase.</footer>`;
 
 function gradeProgress(g) {
   const L = GRADES.find((x) => x.g === g).list;
@@ -88,6 +93,7 @@ function pageHome() {
       </div>
       <div class="hero-art" id="heroArt"></div>
     </section>
+    ${todayCard()}
     <h2>Chọn mục tiêu học tập</h2>
     <div class="grid4">${goalCards}</div>
     <h2>Chọn theo khối lớp (39 chuyên đề · 151 bài SGK)</h2>
@@ -101,42 +107,72 @@ function pageHome() {
   </main>${footer()}`;
 }
 
-// ---------- Bộ chạy luyện tập dùng chung (hỗ trợ cấp độ & gợi ý) ----------
+// ---------- Bộ chạy luyện tập dùng chung (cấp độ, gợi ý từng bậc, ôn tập ngắt quãng) ----------
+// opts.refs: mảng mã câu (song song với gens) để ghi vào hộp Ôn tập khi sai; opts.sequential: lần lượt từng bộ sinh đề
+// opts.review: đang ôn tập (đúng thì giãn lịch, sai thì quay về hộp 1); opts.tipOf(k): nhắc kiến thức cho bậc gợi ý 2
 function runQuiz(el, gens, opts = {}) {
-  const { N = 10, backHash = '#home', backLabel = 'Ôn lại kiến thức', onFinish, title = 'Luyện tập' } = opts;
-  let i = 0, score = 0, q = null, done = false;
+  const { backHash = '#home', backLabel = 'Ôn lại kiến thức', onFinish, title = 'Luyện tập', refs = null, sequential = false, review = false, tipOf = null, showTopic = false } = opts;
+  const N = Math.min(opts.N || 10, sequential ? gens.length : Infinity);
+  let i = 0, score = 0, q = null, done = false, k = 0, hintLv = 0, hintMax = 0, grads = 0;
   const draw = () => {
     if (i >= N) {
-      const s = score >= 10 ? 3 : score >= 8 ? 2 : score >= 5 ? 1 : 0;
+      const pct = score / N;
+      const s = pct >= 1 ? 3 : pct >= 0.8 ? 2 : pct >= 0.5 ? 1 : 0;
       store.set('solved', store.get('solved', 0) + score);
-      logStudy('quiz', title, `Hoàn thành ${N} câu luyện tập`, `${score}/${N} câu`);
+      logStudy('quiz', title, `Hoàn thành ${N} câu${hintMax ? `, dùng gợi ý tới bậc ${hintMax}` : ''}`, `${score}/${N} câu`);
       const extra = onFinish ? onFinish(s, score) : '';
-      el.innerHTML = `<div class="card result"><div class="big">${score >= 8 ? '🎉' : score >= 5 ? '👍' : '💪'}</div><h2>Đúng ${score}/${N} câu</h2><div class="st big">${starStr(s)}</div><p>${s === 3 ? 'Xuất sắc! Em đã nắm chắc phần này.' : s >= 1 ? 'Khá lắm! Làm thêm một lượt để đạt 3 sao nhé.' : 'Đừng nản! Xem lại phần Kiến thức và Mô hình rồi thử lại.'}</p>${extra}<div class="go"><button class="btn" id="again">Làm lượt mới</button><a class="btn ghost" href="${backHash}">${backLabel}</a></div></div>`;
-      el.querySelector('#again').onclick = () => runQuiz(el, gens, opts);
+      if (refs) syncCloudSnapshot();
+      const rv = review ? `<p class="muted">Câu đúng được giãn lịch ôn; câu sai sẽ quay lại vào ngày mai.${grads ? ` 🎓 ${grads} câu đã "tốt nghiệp" khỏi hộp ôn.` : ''}</p>` : '';
+      el.innerHTML = `<div class="card result"><div class="big">${pct >= 0.8 ? '🎉' : pct >= 0.5 ? '👍' : '💪'}</div><h2>Đúng ${score}/${N} câu</h2><div class="st big">${starStr(s)}</div><p>${s === 3 ? 'Xuất sắc! Em đã nắm chắc phần này.' : s >= 1 ? 'Khá lắm! Làm thêm một lượt để đạt 3 sao nhé.' : 'Đừng nản! Xem lại phần Kiến thức và Mô hình rồi thử lại.'}</p>${rv}${extra}<div class="go"><button class="btn" id="again">Làm lượt mới</button><a class="btn ghost" href="${backHash}">${backLabel}</a></div></div>`;
+      el.querySelector('#again').onclick = () => (opts.again ? opts.again() : runQuiz(el, gens, opts));
       return;
     }
-    q = gens[Math.floor(Math.random() * gens.length)]();
-    done = false;
+    k = sequential ? i : Math.floor(Math.random() * gens.length);
+    q = gens[k]();
+    done = false; hintLv = 0;
+    const ref = refs ? refs[k] : null;
+    const tp = showTopic && ref ? refTopic(ref) : null;
     const inp = q.type === 'mc'
       ? `<div class="mc">${q.choices.map((t, j) => `<button class="opt" data-j="${j}">${'ABCD'[j]}. ${t}</button>`).join('')}</div>`
       : q.type === 'pair'
         ? `<div class="ans"><label>x = <input id="a1" inputmode="decimal" autocomplete="off"></label><label>y = <input id="a2" inputmode="decimal" autocomplete="off"></label><button class="btn" id="chk">Kiểm tra</button></div>`
         : `<div class="ans"><input id="a1" inputmode="decimal" autocomplete="off" placeholder="Nhập đáp số (ví dụ: 12; −3,5; 2/3)"><button class="btn" id="chk">Kiểm tra</button></div>`;
-    el.innerHTML = `<div class="card quiz"><div class="qhead"><span>Câu ${i + 1}/${N}</span><span>Đúng: ${score}</span></div><div class="bar"><i style="width:${(i / N) * 100}%"></i></div>
+    el.innerHTML = `<div class="card quiz"><div class="qhead"><span>Câu ${i + 1}/${N}${review ? ' · Ôn tập' : ''}</span><span>Đúng: ${score}</span></div><div class="bar"><i style="width:${(i / N) * 100}%"></i></div>
       <div class="qtext">${q.q}</div>
-      ${q.hint ? `<div style="margin-bottom:10px"><button class="chip" id="hintBtn">💡 Gợi ý công thức</button><div class="fx" id="hintBox" hidden>${q.hint}</div></div>` : ''}
+      <div class="hint-ladder"><button class="chip" id="hintBtn">💡 Gợi ý bậc 1</button><div id="hintBox"></div></div>
       ${inp}<div id="fb"></div></div>`;
 
-    el.querySelector('#hintBtn')?.addEventListener('click', () => {
-      const hb = el.querySelector('#hintBox');
-      if (hb) hb.hidden = !hb.hidden;
+    const tip = q.hint || (tipOf ? tipOf(k) : '') || (ref ? (refTopic(ref)?.tip || '') : '');
+    const step1 = firstStep(q.sol);
+    const ladder = [
+      ['Bậc 1 · Đề cho gì, hỏi gì?', 'Gạch chân các số đề cho và điều đề hỏi. Đề thuộc dạng bài nào em đã học? Viết ra nháp trước khi tính.'],
+      ['Bậc 2 · Nhắc kiến thức', tip || 'Nhớ lại công thức, quy tắc của bài này rồi thử áp dụng.'],
+      ['Bậc 3 · Gợi bước đầu', step1 ? `Bắt đầu như sau: ${step1} … Em làm tiếp nhé.` : 'Thay số đề cho vào công thức ở bậc 2, làm từng bước nhỏ và kiểm tra lại dấu.'],
+    ];
+    const hb = el.querySelector('#hintBtn'), hbox = el.querySelector('#hintBox');
+    hb.addEventListener('click', () => {
+      if (done || hintLv >= ladder.length) return;
+      hintLv++; hintMax = Math.max(hintMax, hintLv);
+      hbox.insertAdjacentHTML('beforeend', `<div class="fx hint-step"><b>${ladder[hintLv - 1][0]}:</b> ${ladder[hintLv - 1][1]}</div>`);
+      hb.textContent = hintLv < ladder.length ? `🤔 Đã thử mà vẫn bí? Gợi ý bậc ${hintLv + 1}` : '✍️ Hết gợi ý – em tự làm bước cuối nhé';
+      if (hintLv >= ladder.length) hb.disabled = true;
     });
 
     const fb = el.querySelector('#fb');
     const finish = (ok, shown) => {
       done = true;
+      hb.disabled = true;
       if (ok) score++;
-      fb.innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? '✔ Chính xác!' : '✘ Chưa đúng.'}</b> ${ok ? '' : 'Đáp án: <b>' + shown + '</b>'}<div class="sol">${q.sol}</div><button class="btn" id="nx">${i + 1 < N ? 'Câu tiếp theo →' : 'Xem kết quả'}</button></div>`;
+      if (ref) {
+        if (!ok) recordMiss(ref, title);
+        else if (review && recordHit(ref)) grads++;
+      }
+      const why = ok ? '' : `<div class="why"><span class="muted">Vì sao em sai? (chọn để ghi nhận, không bắt buộc)</span><div class="chips small">${ERR_TYPES.map(([t, l]) => `<button class="chip" data-t="${t}">${l}</button>`).join('')}</div></div>`;
+      fb.innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? '✔ Chính xác!' : '✘ Chưa đúng.'}</b> ${ok ? (hintLv ? `<span class="muted">(dùng gợi ý tới bậc ${hintLv})</span>` : '') : 'Đáp án: <b>' + shown + '</b>'}${tp ? `<div class="muted">Câu này thuộc: Lớp ${tp.g} · Chương ${tp.n}. ${tp.t}</div>` : ''}<div class="sol">${q.sol}</div>${!ok && ref ? '<p class="muted">📅 Câu này đã vào mục <a href="#on-tap">Ôn tập</a>: ngày mai sẽ quay lại với số liệu mới.</p>' : ''}${why}<button class="btn" id="nx">${i + 1 < N ? 'Câu tiếp theo →' : 'Xem kết quả'}</button></div>`;
+      fb.querySelectorAll('.why .chip').forEach((b) => (b.onclick = () => {
+        recordErrType(b.dataset.t);
+        fb.querySelector('.why').innerHTML = `<span class="ok">Đã ghi nhận: ${b.textContent}. Lần sau đọc kĩ bước đó nhé!</span>`;
+      }));
       const nx = fb.querySelector('#nx');
       nx.onclick = () => { i++; draw(); };
       nx.focus();
@@ -188,8 +224,7 @@ function pageTopic(id, tab) {
   const i = ALL.indexOf(c), prev = ALL[i - 1], next = ALL[i + 1];
   const tabs = [['kt', '📖 Kiến thức từng bài'], ['mh', '🧊 Mô hình trực quan'], ['lt', '✍️ Luyện tập 3 cấp độ']];
   const lv = getTopicLevel(c.id);
-  return `${header('')}<main><div class="crumb"><a href="#home">Trang chủ</a> › <a href="#lop-${u?.g || c.g}">Lớp ${c.g}</a> › Chương ${c.n}</div>`
-    .replace('u?.g || ', '') + `
+  return `${header('')}<main><div class="crumb"><a href="#home">Trang chủ</a> › <a href="#lop-${c.g}">Lớp ${c.g}</a> › Chương ${c.n}</div>` + `
     <div class="thead" style="--c:${MACH[c.m][1]}"><div><span class="tag" style="--c:${MACH[c.m][1]}">${MACH[c.m][0]}</span>${lv ? `<span class="tag" style="--c:#2bb673">Đã qua Cấp ${lv}/3</span>` : ''}<h1>Chương ${c.n}. ${c.t}</h1><div class="muted">Toán ${c.g} · SGK Kết nối tri thức · Bài ${c.b[0]}–${c.b[1]}</div></div><div class="st big">${starStr(stars(c.id))}</div></div>
     <div class="tabs">${tabs.map(([k, t]) => `<a href="#cd-${id}-${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>
     <section id="pane"></section>
@@ -294,6 +329,7 @@ function paneKT(c, el) {
       const fb = detail.querySelector(`.m-fb[data-qi="${qi}"]`);
       fb.innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? '✔ Chính xác!' : '✘ Chưa đúng.'}</b> ${ok ? '' : 'Đáp án: <b>' + shown + '</b>'}<div class="sol">${solHtml}</div></div>`;
       if (ok) rightSet.add(qi);
+      else recordMiss(`m|${c.id}|${sel}|${qi}`, `Toán ${c.g} · Bài ${L.num}. ${L.title}`);
       if (rightSet.size === qs.length) {
         markLessonDone(L.key, `Toán ${c.g} · Bài ${L.num}. ${L.title}`);
         const stEl = detail.querySelector('#lStatus');
@@ -374,7 +410,10 @@ function paneLT(c, el, initLv = null) {
   const startLevel = () => {
     drawLvBar();
     const lvInfo = LEVELS.find((x) => x.lv === curLv);
-    runQuiz(quizHost, getGeneratorsByLevel(c, curLv), {
+    const gens = getGeneratorsByLevel(c, curLv);
+    runQuiz(quizHost, gens, {
+      refs: gens.map((_, k) => `t|${c.id}|${curLv}|${k}`),
+      tipOf: () => c.tip || c.th[0],
       title: `Toán ${c.g} · Chương ${c.n} (${lvInfo.name})`,
       backHash: `#cd-${c.id}-kt`,
       backLabel: 'Ôn lại kiến thức từng bài',
@@ -834,6 +873,123 @@ function mountRealExamDetail(exam, autoStartQuiz = false) {
 }
 
 // ---------- Phòng 3D & Đồ thị ----------
+// ---------- Ôn tập thông minh: ôn ngắt quãng + luyện trộn ----------
+function todayCard() {
+  const due = dueRefs().length;
+  return `<div class="card banner-cta today-card">
+    <div><h3 style="margin:0 0 4px">📅 Hôm nay ${due ? `cần ôn <b>${due}</b> câu` : 'chưa có câu nào đến hạn ôn'}</h3>
+    <p class="muted" style="margin:0">${due ? 'Câu em từng làm sai sẽ quay lại sau 1, 3, 7, 14, 30 ngày với số liệu mới. Ôn đúng lúc sắp quên giúp nhớ lâu hơn học dồn.' : 'Làm sai câu nào, câu đó tự vào hộp ôn. Trong lúc chờ, thử Luyện trộn hoặc làm Thám tử lỗi sai.'}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#on-tap">${due ? 'Ôn ngay' : 'Luyện trộn'}</a><a class="btn alt" href="#tham-tu">🕵️ Thám tử lỗi sai</a></div></div>`;
+}
+
+function mountReviewPage() {
+  const u = currentUser();
+  let g = u?.grade || 8;
+  const draw = () => {
+    const due = dueRefs();
+    const list = deckList();
+    const fmtD = (t) => new Date(t).toLocaleDateString('vi-VN');
+    const errS = getErrStats(); const errTot = Object.values(errS).reduce((a, b) => a + b, 0);
+    app.innerHTML = `${header('ot')}<main>
+    <div class="crumb"><a href="#home">Trang chủ</a> › Ôn tập</div>
+    <h1>📅 Ôn tập thông minh</h1>
+    <div class="grid2">
+      <div class="card"><h3>🔁 Ôn ngắt quãng</h3>
+        <p>Câu em làm sai được cất vào <b>hộp ôn</b>. Đến hạn, câu quay lại với số liệu mới. Đúng thì lần sau ôn cách xa hơn (1 → 3 → 7 → 14 → 30 ngày); sai thì quay về từ đầu. Đúng ở mức 30 ngày là câu "tốt nghiệp".</p>
+        <p><b>Hôm nay đến hạn: ${due.length} câu</b> · Đang trong hộp: ${list.length} câu</p>
+        ${due.length ? `<button class="btn" id="startRv">Ôn ${Math.min(due.length, 10)} câu đến hạn</button>` : '<p class="muted">Chưa có câu đến hạn. Giỏi lắm!</p>'}
+      </div>
+      <div class="card"><h3>🔀 Luyện trộn nhiều chương</h3>
+        <p>Trộn câu của các chương em đã học. Em phải tự nhận ra bài thuộc dạng nào, giống lúc làm bài kiểm tra thật.</p>
+        <div class="tabs-g" id="mixG">${[6, 7, 8, 9].map((x) => `<a href="javascript:void 0" data-g="${x}" class="${x === g ? 'on' : ''}">Lớp ${x}</a>`).join('')}</div>
+        <button class="btn alt" id="startMix">Luyện trộn 10 câu Lớp ${g}</button>
+      </div>
+    </div>
+    <div id="rvHost"></div>
+    ${list.length ? `<div class="card"><h3>Lịch ôn sắp tới</h3><table class="tb wide"><tr><th>Bài</th><th>Chương</th><th>Mức</th><th>Ngày ôn</th></tr>${list.slice(0, 40).map((x) => `<tr><td>${esc(x.title || '')}</td><td>Lớp ${x.topic.g} · Ch. ${x.topic.n}. ${esc(x.topic.t)}</td><td>${x.box}/${BOX_DAYS.length - 1}</td><td>${fmtD(x.due)}</td></tr>`).join('')}</table></div>` : ''}
+    ${errTot ? `<div class="card"><h3>Em hay sai vì đâu? (em tự ghi nhận)</h3>${ERR_TYPES.filter(([t]) => errS[t]).map(([t, l]) => `<div class="err-row"><span>${l}</span><div class="bar"><i style="width:${(errS[t] / errTot) * 100}%"></i></div><b>${errS[t]}</b></div>`).join('')}<p class="muted">Lỗi nào nhiều nhất thì lần sau làm bài hãy kiểm tra kĩ bước đó.</p></div>` : ''}
+  </main>${footer()}`;
+    const host = document.getElementById('rvHost');
+    document.getElementById('startRv')?.addEventListener('click', () => {
+      const refs = dueRefs().slice(0, 10);
+      const gens = refs.map((r) => resolveRef(r));
+      runQuiz(host, gens, { refs, sequential: true, review: true, showTopic: true, title: 'Ôn tập ngắt quãng', backHash: '#on-tap', backLabel: 'Về trang Ôn tập', again: () => draw() });
+      host.scrollIntoView({ behavior: 'smooth' });
+    });
+    document.querySelectorAll('#mixG a').forEach((a) => (a.onclick = () => { g = +a.dataset.g; draw(); }));
+    document.getElementById('startMix').onclick = () => {
+      const { refs, fallback, topics } = mixedRefs(g, 10);
+      host.innerHTML = fallback ? `<p class="warn">Em chưa học chương nào của Lớp ${g} trên app, nên câu được trộn từ cả ${topics.length} chương.</p>` : '';
+      const box = document.createElement('div'); host.appendChild(box);
+      runQuiz(box, refs.map((r) => resolveRef(r)), { refs, sequential: true, showTopic: true, title: `Luyện trộn Lớp ${g}`, backHash: '#on-tap', backLabel: 'Về trang Ôn tập', again: () => document.getElementById('startMix').click() });
+      host.scrollIntoView({ behavior: 'smooth' });
+    };
+  };
+  draw();
+}
+
+// ---------- Thám tử lỗi sai ----------
+function mountDetectivePage(g0) {
+  let g = g0 || currentUser()?.grade || 8;
+  const solved = () => store.get('detective', {});
+  const draw = () => {
+    const S = solved();
+    const items = DETECTIVE.filter((d) => d.g === g);
+    app.innerHTML = `${header('ot')}<main>
+    <div class="crumb"><a href="#home">Trang chủ</a> › <a href="#on-tap">Ôn tập</a> › Thám tử lỗi sai</div>
+    <h1>🕵️ Thám tử lỗi sai</h1>
+    <p>Mỗi bài là lời giải của một bạn. Phần lớn có <b>đúng một bước sai</b>, vài bài đúng hoàn toàn. Em hãy: (1) bấm vào bước sai đầu tiên, hoặc chọn "Lời giải đúng"; (2) chọn lí do vì sao sai; (3) xem cách sửa. Nên học xong bài trong sách rồi mới làm thám tử.</p>
+    <div class="tabs-g">${[6, 7, 8, 9].map((x) => `<a href="#tham-tu-${x}" class="${x === g ? 'on' : ''}">Lớp ${x} (${DETECTIVE.filter((d) => d.g === x && S[d.id]).length}/${DETECTIVE.filter((d) => d.g === x).length})</a>`).join('')}</div>
+    ${items.map((d) => {
+      const c = byId(d.cid);
+      return `<div class="card det" data-id="${d.id}">
+        <div class="qhead"><span class="tag" style="--c:${MACH[c.m][1]}">Ch. ${c.n}. ${c.t}</span><span class="${S[d.id] ? 'ok' : 'muted'}">${S[d.id] ? '✔ Đã phá án' : 'Chưa giải'}</span></div>
+        <div class="qtext"><b>Đề:</b> ${d.q}</div>
+        <p class="muted" style="margin:4px 0">Lời giải của bạn ${d.who}:</p>
+        <div class="det-steps">${d.steps.map((st, j) => `<button class="det-step" data-j="${j}"><span class="det-n">Bước ${j + 1}</span> ${st}</button>`).join('')}
+          <button class="det-step det-ok" data-j="-1">✔ Lời giải đúng, không có bước sai</button></div>
+        <div class="det-fb"></div></div>`;
+    }).join('')}
+  </main>${footer()}`;
+    app.querySelectorAll('.det').forEach((card) => {
+      const d = DETECTIVE.find((x) => x.id === card.dataset.id);
+      const fb = card.querySelector('.det-fb');
+      let tries = 0, locked = false;
+      const reveal = (won) => {
+        locked = true;
+        card.querySelectorAll('.det-step').forEach((b) => { b.disabled = true; if (+b.dataset.j === d.wrong) b.classList.add(d.wrong < 0 ? 'right' : 'wrong'); });
+        if (d.wrong < 0) {
+          fb.innerHTML = `<div class="fb ${won ? 'ok' : 'no'}"><b>${won ? '✔ Chuẩn!' : 'Lời giải này đúng hoàn toàn.'}</b> ${d.why}<div class="sol">Kết quả: ${d.fix}</div></div>`;
+          if (won) { const S2 = solved(); S2[d.id] = 1; store.set('detective', S2); }
+          return;
+        }
+        // Bước 2: chọn lí do (lí do đúng + 2 lí do của bài khác cùng lớp)
+        const others = DETECTIVE.filter((x) => x.g === d.g && x.id !== d.id && x.wrong >= 0).sort(() => Math.random() - 0.5).slice(0, 2).map((x) => x.why);
+        const opts = [d.why, ...others].map((t, i) => [t, i === 0]).sort(() => Math.random() - 0.5);
+        fb.innerHTML = `<div class="fb ${won ? 'ok' : 'no'}"><b>${won ? `✔ Đúng rồi, bước ${d.wrong + 1} sai!` : `Bước sai là bước ${d.wrong + 1}.`}</b> Vì sao bước đó sai?<div class="mc det-why">${opts.map(([t, ok], i) => `<button class="opt" data-ok="${ok ? 1 : 0}">${'ABC'[i]}. ${t}</button>`).join('')}</div><div class="det-fix"></div></div>`;
+        fb.querySelectorAll('.det-why .opt').forEach((b) => (b.onclick = () => {
+          if (fb.dataset.done) return; fb.dataset.done = 1;
+          const ok = b.dataset.ok === '1';
+          b.classList.add(ok ? 'right' : 'wrong');
+          fb.querySelector('.det-why .opt[data-ok="1"]').classList.add('right');
+          fb.querySelector('.det-fix').innerHTML = `<div class="sol"><b>${ok ? 'Giải thích chuẩn!' : 'Lí do đúng ở phương án được tô xanh.'}</b><br>Sửa lại: ${d.fix}</div><p class="muted">Tự kiểm tra: em có hay mắc lỗi này không? Lần sau làm bài, dò lại đúng bước này.</p>`;
+          if (won && ok) { const S2 = solved(); S2[d.id] = 1; store.set('detective', S2); logStudy('quiz', 'Thám tử lỗi sai', `Phá án ${d.id}: ${d.q.replace(/<[^>]+>/g, '')}`.slice(0, 120), '✔'); }
+        }));
+      };
+      card.querySelectorAll('.det-step').forEach((b) => (b.onclick = () => {
+        if (locked) return;
+        const j = +b.dataset.j;
+        if (j === d.wrong) { b.classList.add(d.wrong < 0 ? 'right' : 'wrong'); reveal(true); return; }
+        tries++;
+        b.classList.add('checked'); b.disabled = true;
+        if (tries >= 2) { reveal(false); return; }
+        fb.innerHTML = `<p class="warn">${j < 0 ? 'Chưa đúng: lời giải này có một bước sai. Dò lại từng bước nhé.' : `Bước ${j + 1} không sai. Thử dò kĩ các bước khác (còn 1 lượt).`}</p>`;
+      }));
+    });
+  };
+  draw();
+}
+
 function page3D(id) {
   const grades = [...new Set(Object.values(MODELS).map((M) => M.grade))].sort((a, b) => a - b);
   if (!id) return `${header('3d')}<main><div class="crumb"><a href="#home">Trang chủ</a> › Phòng 3D & Đồ thị</div><h1>🧊 Phòng mô hình 3D & Công cụ đồ thị</h1>
@@ -870,7 +1026,7 @@ function mountProgressPage() {
     <div class="card banner-cta">
       <div>
         <h1 style="margin:0 0 4px">Tiến độ & Lịch sử học của ${esc(u?.name || 'Học sinh')}</h1>
-        <p class="muted" style="margin:0">Lớp ${u?.grade || 8} · Tổng sao: <b>${tot}/${ALL.length * 3} ★</b> · Bài đã học: <b>${doneCount}/${totalLessons}</b> · Đề kho đã giải: <b>${realDoneCount}/${examCatalog.length}</b> · Câu đúng: <b>${store.get('solved', 0)}</b></p>
+        <p class="muted" style="margin:0">Lớp ${u?.grade || 8} · Tổng sao: <b>${tot}/${ALL.length * 3} ★</b> · Bài đã học: <b>${doneCount}/${totalLessons}</b> · Đề kho đã giải: <b>${realDoneCount}/${examCatalog.length}</b> · Câu đúng: <b>${store.get('solved', 0)}</b> · Hộp ôn: <b>${deckList().length}</b> câu (<a href="#on-tap">ôn ngay</a>) · Thám tử: <b>${Object.keys(store.get('detective', {})).length}/${DETECTIVE.length}</b> vụ</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${!u?.isGuest ? `<button class="btn" id="syncNow">☁️ Đồng bộ Cloud ngay</button>` : ''}
@@ -929,6 +1085,9 @@ function mountProgressPage() {
     store.set('done_lessons', {});
     store.set('real_done', {});
     store.set('study_log', []);
+    store.set('review_deck', {});
+    store.set('err_stats', {});
+    store.set('detective', {});
     route();
   };
 }
@@ -961,6 +1120,9 @@ function route() {
   else if (h === 'do-thi') { app.innerHTML = pageDesmos(); live = mountDesmos(document.getElementById('stage')); }
   else if ((m = h.match(/^3d(?:-(.+))?$/))) { const id = m[1]; app.innerHTML = page3D(id && MODELS[id] ? id : ''); if (id && MODELS[id]) live = mount3D(document.getElementById('stage'), id); }
   else if (h === 'tien-do') mountProgressPage();
+  else if (h === 'on-tap') mountReviewPage();
+  else if ((m = h.match(/^tham-tu(?:-(\d))?$/))) mountDetectivePage(m[1] ? +m[1] : 0);
+  else if (h === 'giao-vien') mountTeacherPage(app, header('gv'), footer());
   else {
     app.innerHTML = pageHome();
     const art = document.getElementById('heroArt');

@@ -36,6 +36,9 @@ export function collectSnapshot() {
     done_lessons: store.get('done_lessons', {}),
     real_done: store.get('real_done', {}),
     exams: store.get('exams', []),
+    review_deck: store.get('review_deck', {}),
+    err_stats: store.get('err_stats', {}),
+    detective: store.get('detective', {}),
   };
 }
 
@@ -80,6 +83,17 @@ export async function pullCloudAccount(uid) {
       }
       if (m.real_done && typeof m.real_done === 'object') {
         store.set('real_done', { ...m.real_done, ...store.get('real_done', {}) });
+      }
+      if (m.review_deck && typeof m.review_deck === 'object') {
+        store.set('review_deck', { ...m.review_deck, ...store.get('review_deck', {}) });
+      }
+      if (m.err_stats && typeof m.err_stats === 'object') {
+        const e = store.get('err_stats', {});
+        Object.entries(m.err_stats).forEach(([k, v]) => { if (+v > (e[k] || 0)) e[k] = +v; });
+        store.set('err_stats', e);
+      }
+      if (m.detective && typeof m.detective === 'object') {
+        store.set('detective', { ...m.detective, ...store.get('detective', {}) });
       }
       if (Array.isArray(m.exams) && m.exams.length) {
         const localEx = store.get('exams', []);
