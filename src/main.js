@@ -16,7 +16,7 @@ import { DETECTIVE } from './detective.js';
 import { MOCK_EXAMS } from './mock-exams.js';
 import { mountTeacherPage } from './teacher.js';
 
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 const CLOUD_EXAMS_TTL_MS = 12 * 3600 * 1000;
 const app = document.getElementById('app');
 let live = null;

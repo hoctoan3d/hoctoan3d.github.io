@@ -13,6 +13,10 @@ Truy cập trực tiếp trên Internet: **https://hoctoan3d.github.io/**
 3. **Ôn thi vào lớp 10**: 7 chuyên đề trọng tâm lớp 9, đề thi thử 90 phút và nâng dần **3 cấp độ (Dễ → Vận dụng → Nâng cao)**.
 4. **Phòng 3D & Đồ thị**: Mô hình hình học 3D tương tác (xoay, khai triển, đo kích thước) và công cụ vẽ đồ thị kiểu Desmos mini.
 
+## Mới ở v2.4.1 (04/12/2026)
+- **Kho giáo án các môn:** có trọn **Unit 1 Tiếng Anh 9 – Local community (7 tiết, Global Success)** theo khung 5512; xem từng tiết hoặc tải cả unit thành một file Word, phần đầu tự điền tên trường, tổ, giáo viên.
+- Công cụ `tools/md-sang-giao-an.mjs`: chuyển giáo án viết bằng Markdown (mỗi tiết bắt đầu bằng `## LESSON n` hoặc `## TIẾT n`) thành dữ liệu cho kho; file nguồn để trong `tools/nguon/`.
+
 ## Mới ở v2.4.0 (04/12/2026)
 - **13 đề luyện theo cấu trúc đề thi các năm** (đội giáo viên tự soạn, có lời giải, chấm tự động; kèm link thông tin đề gốc): vào 10 Hà Nội (2), Hải Phòng (2, trắc nghiệm 12–4–6), TP.HCM (2), Nghệ An, Hà Tĩnh; cuối kì I Toán 6, 7, 8, 9 theo CV 7991; HSG Toán 9.
 - **Sổ tay kiến thức** (`#so-tay-6` … `#so-tay-9`): toàn bộ kiến thức cần nhớ và lỗi hay gặp của 151 bài, in được.

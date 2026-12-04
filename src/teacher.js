@@ -150,7 +150,7 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
   <div class="card no-print"><h3>🗂️ Kho giáo án các môn THCS</h3>
     <p class="muted" style="margin-top:0">Đội giáo viên đang soạn giáo án các môn theo khung Phụ lục IV CV 5512, mỗi đợt một nhóm môn; giáo án được tổ chuyên môn soát trước khi đưa lên.</p>
     <table class="tb wide"><tr><th>Môn</th><th>Trạng thái</th><th>Ghi chú</th><th>Đã có</th></tr>${MON_THCS.map((m) => `<tr><td><b>${m.ten}</b></td><td><span class="tag" style="--c:${({ 'san-sang': '#2bb673', 'dot-2': '#4f8cff', 'dot-3': '#9b6cff', 'dot-4': '#d97706' })[m.trangThai] || '#8a94a6'}">${({ 'san-sang': 'Sẵn sàng' })[m.trangThai] || 'Đợt ' + m.trangThai.slice(4)}</span></td><td>${m.ghiChu}</td><td>${m.key === 'toan' ? '151 bài' : GIAO_AN.filter((x) => x.mon === m.key).length + ' bài'}</td></tr>`).join('')}</table>
-    ${GIAO_AN.length ? `<div id="gaList">${GIAO_AN.map((x, i) => `<button class="chip" data-ga="${i}">${esc(x.ten)} (${x.lop})</button>`).join(' ')}</div>` : ''}
+    ${GIAO_AN.length ? `<div id="gaList">${[...new Set(GIAO_AN.map((x) => x.nhom))].map((nh) => `<div class="ga-group"><h4>${esc(nh)} <button class="btn ghost" data-gn="${esc(nh)}">⬇️ Tải cả nhóm (.doc)</button></h4>${GIAO_AN.map((x, i) => (x.nhom === nh ? `<button class="chip" data-ga="${i}">${esc(x.ten)}</button>` : '')).join(' ')}</div>`).join('')}</div>` : ''}
   </div>
   </main>${footerHtml}`;
   const $ = (id) => document.getElementById(id);
@@ -160,10 +160,10 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
   $('tL').onchange = () => { idx = +$('tL').value; };
   const out = $('tOut');
   const show = (html, fname, kind) => {
-    out.innerHTML = `<div class="card no-print tools-bar"><b>${kind === 'k' ? 'Khung giáo án' : 'Phiếu bài tập'} đã tạo.</b> <button class="btn" id="dl">⬇️ Tải file Word (.doc)</button> <button class="btn ghost" id="pr">🖨️ In</button> <button class="btn ghost" id="re">🔄 Đổi số liệu</button></div><div class="card print-area doc-preview">${html}</div>`;
+    out.innerHTML = `<div class="card no-print tools-bar"><b>${({ k: 'Khung giáo án', g: 'Giáo án' })[kind] || 'Phiếu bài tập'} đã ${kind === 'g' ? 'mở' : 'tạo'}.</b> <button class="btn" id="dl">⬇️ Tải file Word (.doc)</button> <button class="btn ghost" id="pr">🖨️ In</button>${kind === 'g' ? '' : ' <button class="btn ghost" id="re">🔄 Đổi số liệu</button>'}</div><div class="card print-area doc-preview">${html}</div>`;
     $('dl').onclick = () => downloadDoc(html, fname);
     $('pr').onclick = () => window.print();
-    $('re').onclick = () => (kind === 'k' ? $('mkK') : $('mkS')).click();
+    if ($('re')) $('re').onclick = () => (kind === 'k' ? $('mkK') : $('mkS')).click();
     out.scrollIntoView({ behavior: 'smooth' });
   };
   $('mkK').onclick = () => {
@@ -182,7 +182,14 @@ export function mountTeacherPage(app, headerHtml, footerHtml) {
   };
   $('mkCh').onclick = () => { const c = byId(cid); bulk([c], `Giao-an-Toan${c.g}-Chuong${c.n}.doc`, `GIÁO ÁN TOÁN ${c.g} – CHƯƠNG ${c.n}. ${esc(c.t).toUpperCase()}`); };
   $('mkGr').onclick = () => { const G = GRADES.find((x) => x.g === g); bulk(G.list, `Giao-an-Toan${g}-ca-nam.doc`, `GIÁO ÁN TOÁN ${g} – CẢ NĂM`); };
-  document.querySelectorAll('#gaList [data-ga]').forEach((b) => (b.onclick = () => { const x = GIAO_AN[+b.dataset.ga]; show(x.html, `KHBD-${x.mon}-${x.lop}-${x.bai}.doc`, 'k'); }));
+  const gaHead = () => { const i = saveInfo(); return `<p>Trường: ${esc(i.truong || '……………………')}${'&nbsp;'.repeat(6)}Tổ: ${esc(i.to || '……………………')}<br>Họ và tên giáo viên: ${esc(i.gv || '……………………')}</p>`; };
+  document.querySelectorAll('#gaList [data-ga]').forEach((b) => (b.onclick = () => { const x = GIAO_AN[+b.dataset.ga]; show(gaHead() + x.html, `KHBD-${x.mon}-${x.lop}-${x.bai}.doc`, 'g'); }));
+  document.querySelectorAll('#gaList [data-gn]').forEach((b) => (b.onclick = () => {
+    const xs = GIAO_AN.filter((x) => x.nhom === b.dataset.gn), brk = '<br clear="all" style="page-break-before:always">';
+    const fname = `Giao-an-${xs[0].mon}-${xs[0].lop}-${xs[0].bai.split('-')[0]}.doc`;
+    downloadDoc(xs.map((x) => gaHead() + x.html).join(brk), fname);
+    out.innerHTML = `<div class="card no-print"><b>Đã tạo file ${esc(fname)}</b> gồm ${xs.length} tiết. Nếu trình duyệt chưa tải, bấm lại nút.</div>`;
+  }));
   $('mkS').onclick = () => {
     const c = byId(cid), lv = +$('tLv').value;
     show(buildSheet(c, lv, +$('tN').value, saveInfo()), `Phieu-bai-tap-Toan${c.g}-Chuong${c.n}-Cap${lv}.doc`, 's');
